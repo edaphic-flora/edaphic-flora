@@ -27,8 +27,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { classifyTexture, normalizeTexture } from '../src/lib/texture.js';
-import { slugify, parseNativeStatusNA } from '../src/lib/names.js';
+import { readAliases, planKeys, buildRecords } from './lib/records.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -61,6 +60,8 @@ async function main() {
 
   const curated = JSON.parse(await fs.readFile(path.join(root, 'src/data/curated.json'), 'utf8'));
   const featuredKeys = (curated.featured || []).map((s) => s.replace(/-/g, ' '));
+  // Plants that sources file under different names (see scripts/lib/records.mjs)
+  const aliases = readAliases(JSON.parse(await fs.readFile(path.join(root, 'src/data/name-aliases.json'), 'utf8')));
 
   const client = new pg.Client({
     connectionString: url,
@@ -92,8 +93,9 @@ async function main() {
       const rows = await q('SELECT DISTINCT species_key FROM public_site.species_state_status');
       rows.forEach((r) => keys.add(r.species_key));
     }
-    const keyList = [...keys];
-    log(`scope=${SCOPE}: ${keyList.length} species`);
+    // pageKeys get a page; keyList also holds the other names their records sit under
+    const { pageKeys, lookupKeys: keyList } = planKeys(keys, aliases);
+    log(`scope=${SCOPE}: ${pageKeys.length} species`);
 
     // ---- pull everything for those species (one query at a time on one connection)
     const ref = await q('SELECT * FROM public_site.species_reference WHERE species_key = ANY($1)', [keyList]);
@@ -109,146 +111,13 @@ async function main() {
       log('no photos yet (run sql/species_photos.sql, then npm run fetch-photos):', err.message.split('\n')[0]);
     }
 
-    const by = (rows) => {
-      const m = new Map();
-      for (const r of rows) {
-        if (!m.has(r.species_key)) m.set(r.species_key, []);
-        m.get(r.species_key).push(r);
-      }
-      return m;
-    };
-    const refBy = new Map(ref.map((r) => [r.species_key, r]));
-    const soilBy = new Map(soil.map((r) => [r.species_key, r]));
-    const wildBy = new Map(wildSp.map((r) => [r.species_key, r]));
-    const genusBy = new Map(wildGenus.map((r) => [r.genus_key, r]));
-    const photoBy = new Map(photos.map((r) => [r.species_key, r]));
-    const statesBy = by(states);
-    const invBy = by(invasive);
-
-    const num = (v) => (v === null || v === undefined ? null : Number(v));
-    const records = [];
-    const usedSlugs = new Set();
-
-    for (const key of keyList) {
-      const r = refBy.get(key);
-      const s = soilBy.get(key);
-      const name = r?.scientific_name || s?.species_name;
-      if (!name) continue; // featured slug with no data at all
-
-      let slug = slugify(name);
-      if (usedSlugs.has(slug)) slug = `${slug}-${slugify(r?.usda_symbol || String(records.length))}`;
-      usedSlugs.add(slug);
-
-      const stateRows = statesBy.get(key) || [];
-      const stateMap = Object.fromEntries(stateRows.map((x) => [x.state_code, x.status]));
-      const sources = new Set(stateRows.map((x) => x.source).filter(Boolean));
-      const anyNative = stateRows.some((x) => x.status === 'native' || x.status === 'both');
-      const na = parseNativeStatusNA(r?.native_status_na);
-
-      // soil
-      let soilOut = null;
-      if (s) {
-        // p10/p90 once there are enough values for a range; lo/hi are the
-        // readings themselves before that (one or two samples)
-        const metric = (n, p10, p50, p90, lo, hi) =>
-          num(p50) === null ? null : { n, p10: num(p10), p50: num(p50), p90: num(p90), lo: num(lo), hi: num(hi) };
-        let texture = null;
-        if (num(s.sand_p50) !== null) {
-          const norm = normalizeTexture(num(s.sand_p50), num(s.silt_p50), num(s.clay_p50));
-          texture = norm && {
-            n: s.texture_n,
-            ...norm,
-            class: classifyTexture(norm.sand, norm.silt, norm.clay) || s.texture_class_mode || null,
-          };
-        }
-        const nut = (n, v) => (num(v) === null ? null : { n, p50: num(v) });
-        soilOut = {
-          sample_count: s.sample_count,
-          contributor_count: s.contributor_count,
-          meets_threshold: s.meets_threshold,
-          ph: metric(s.ph_n, s.ph_p10, s.ph_p50, s.ph_p90, s.ph_lo, s.ph_hi),
-          organic_matter: metric(s.om_n, s.om_p10, s.om_p50, s.om_p90, s.om_lo, s.om_hi),
-          texture,
-          nutrients: {
-            phosphorus: nut(s.p_n, s.p_p50),
-            potassium: nut(s.k_n, s.k_p50),
-            calcium: nut(s.ca_n, s.ca_p50),
-            magnesium: nut(s.mg_n, s.mg_p50),
-          },
-        };
-      }
-
-      // wildlife: species row first; natives fall back to their genus
-      const genus = name.split(' ')[0];
-      let wildlife = null;
-      const w = wildBy.get(key);
-      const isNativeHere = anyNative || na?.status === 'native' || na?.status === 'both';
-      const wg = !w && isNativeHere ? genusBy.get(genus.toLowerCase()) : null;
-      const src = w || wg;
-      if (src) {
-        wildlife = {
-          level: w ? 'species' : 'genus',
-          genus: src.genus || genus,
-          lepidoptera: num(src.lepidoptera_species_count) ?? 0,
-          specialist_bees: num(src.specialist_bee_species_count) ?? 0,
-          songbird_value: src.songbird_value || null,
-          bird_food: src.bird_food || null,
-          hummingbird: !!src.hummingbird_plant,
-          keystone: !!src.is_keystone_genus,
-        };
-      }
-
-      records.push({
-        key,
-        slug,
-        scientific_name: name,
-        genus,
-        family: r?.family || null,
-        common_name: r?.common_name || null,
-        usda_symbol: r?.usda_symbol || null,
-        usda: r
-          ? {
-              growth_habit: r.growth_habit,
-              duration: r.duration,
-              native_status_na: na?.label || null,
-              na_status: na?.status || null,
-              ph_min: num(r.soil_ph_min),
-              ph_max: num(r.soil_ph_max),
-              moisture_use: r.moisture_use,
-              shade_tolerance: r.shade_tolerance,
-              drought_tolerance: r.drought_tolerance,
-              salinity_tolerance: r.salinity_tolerance,
-              bloom_period: r.bloom_period,
-            }
-          : null,
-        states: stateMap,
-        state_source: sources.size === 0 ? null : sources.size === 1 ? [...sources][0] : 'mixed',
-        invasive: (invBy.get(key) || []).map((x) => ({
-          state: x.state_code,
-          designation: x.designation,
-          source: x.source,
-          url: x.source_url,
-        })),
-        soil: soilOut,
-        wildlife,
-        photo: (() => {
-          const p = photoBy.get(key);
-          if (!p) return null;
-          return {
-            src: p.image_url,
-            large: p.large_url || p.image_url,
-            w: p.width || null,
-            h: p.height || null,
-            source: p.source,
-            license: p.license,
-            creator: p.creator,
-            page: p.page_url,
-          };
-        })(),
-      });
+    const { records, warnings } = buildRecords({ pageKeys, aliases, ref, states, invasive, soil, wildSp, wildGenus, photos });
+    warnings.forEach((w) => log('WARNING:', w));
+    const unnamed = records.filter((r) => !r.common_name && !curated.species?.[r.slug]?.common_name);
+    if (unnamed.length) {
+      log(`${unnamed.length} species have no common name (add one in src/data/curated.json): ${unnamed.map((r) => r.slug).join(', ')}`);
     }
 
-    records.sort((a, b) => a.scientific_name.localeCompare(b.scientific_name));
     const out = {
       meta: {
         source: LABEL,

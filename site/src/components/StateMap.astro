@@ -10,11 +10,15 @@ const tiles = STATES.map((s) => {
 const groups = ['native', 'both', 'introduced', 'invasive']
   .map((k) => ({ k, label: LABEL[k], items: tiles.filter((t) => t.st === k) }))
   .filter((g) => g.items.length);
-const src = sp.state_source === 'BONAP' ? 'BONAP' : sp.state_source === 'USDA' ? 'USDA PLANTS' : sp.state_source ? 'BONAP and USDA PLANTS' : null;
+const SRC = { BONAP: 'BONAP', USDA: 'USDA PLANTS', 'USDA-traits': 'USDA PLANTS', mixed: 'BONAP and USDA PLANTS' };
+const src = SRC[sp.state_source] || null;
+// Where the state records sit under another name (see src/data/name-aliases.json)
+const filedAs = sp.states_as || [];
 // The source names, each linked to where the record comes from
 const usdaUrl = sp.usda_symbol ? usdaProfile(sp.usda_symbol) : SOURCES.usda;
 const srcLinks = src ? src.split(' and ').map((n) => [n, n === 'BONAP' ? SOURCES.bonap : usdaUrl]) : [];
-const genusMaps = src && src.includes('BONAP') ? bonapGenusMaps(sp.genus) : null;
+const mapGenus = filedAs.length ? filedAs[0].split(' ')[0] : sp.genus;
+const genusMaps = src && src.includes('BONAP') ? bonapGenusMaps(mapGenus) : null;
 const inv = Object.fromEntries((sp.invasive || []).map((i) => [i.state, i]));
 const summary = [
   sp.nativeCodes.length && `Native in ${countLabel(sp.nativeCodes)}`,
@@ -46,7 +50,8 @@ const lookup = Object.fromEntries(
     {src && (
       <span class="src">
         {' '}Source: {srcLinks.map(([n, u], i) => <>{i > 0 && ' and '}<a href={u} rel="noopener">{n}</a></>)}{sp.invasiveCodes.length ? ' and state invasive lists' : ''}.
-        {genusMaps && <>{' '}<a href={genusMaps} rel="noopener">BONAP county maps for <em class="sci">{sp.genus}</em></a>.</>}
+        {filedAs.length > 0 && <>{' '}BONAP lists it as {filedAs.map((s, i) => <>{i > 0 && (i === filedAs.length - 1 ? ' and ' : ', ')}<em class="sci">{s}</em></>)}.</>}
+        {genusMaps && <>{' '}<a href={genusMaps} rel="noopener">BONAP county maps for <em class="sci">{mapGenus}</em></a>.</>}
       </span>
     )}
   </p>

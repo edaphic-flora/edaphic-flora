@@ -59,7 +59,7 @@ const states = [...STATES].sort((a, b) => a.name.localeCompare(b.name));
 </Base>
 
 <script>
-  type Row = { s: string; c: string | null; a?: string; n: string; t: string; k: string | null; nat: string; int: string; inv: string; sc: number; ok: number; sw: string; p?: string; pc?: string };
+  type Row = { s: string; c: string | null; a?: string; n: string; y?: string; t: string; k: string | null; nat: string; int: string; inv: string; sc: number; ok: number; sw: string; p?: string; pc?: string };
   const STYLE: Record<string, { label: string; bg: string; fg: string }> = {
     native: { label: 'Native', bg: '#93AF9C', fg: '#373D3C' },
     both: { label: 'Native + introduced', bg: '#9DAF92', fg: '#373D3C' },
@@ -78,7 +78,13 @@ const states = [...STATES].sort((a, b) => a.name.localeCompare(b.name));
 
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
   const has = (list: string, code: string) => (' ' + list + ' ').includes(' ' + code + ' ');
-  const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
+  // "40 states and DC", the same wording as countLabel() in lib/data.js
+  function where(list: string): string {
+    const codes = list.trim().split(/\s+/).filter((c) => c && c !== 'US');
+    const k = codes.filter((c) => c !== 'DC').length;
+    const states = `${k} ${k === 1 ? 'state' : 'states'}`;
+    return codes.includes('DC') ? (k ? `${states} and DC` : 'DC') : states;
+  }
 
   function statusIn(r: Row, st: string): string | null {
     if (has(r.inv, st)) return 'invasive';
@@ -91,14 +97,16 @@ const states = [...STATES].sort((a, b) => a.name.localeCompare(b.name));
     const st = state.value;
     const kind = st ? statusIn(r, st) : r.k;
     const s = kind ? STYLE[kind] : null;
-    const natN = r.nat ? r.nat.split(' ').length : 0, intN = r.int ? r.int.split(' ').length : 0;
     const foot = st
       ? (kind ? `${STYLE[kind].label} in ${st}` : `No record in ${st}`)
-      : natN ? `Native in ${n(natN, 'state')}` : intN ? `Introduced in ${n(intN, 'state')}` : 'No state records';
+      : r.nat ? `Native in ${where(r.nat)}` : r.int ? `Introduced in ${where(r.int)}` : 'No state records';
+    // native somewhere, listed by a state: the listing is a second marker
+    const listed = !st && kind === 'native' && r.inv.trim() ? `Invasive in ${where(r.inv)}` : '';
     return `<a href="/species/${r.s}/" class="sp-card">
       <div class="swatch" style="background:${r.sw}">${r.p ? `<img src="${esc(r.p)}" alt="" title="${esc(r.pc || '')}" width="500" height="375" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</div>
       <div class="body">
         <div class="meta">${s ? `<span class="pill" style="background:${s.bg};color:${s.fg}">${s.label}</span>` : ''}
+          ${listed ? `<span class="pill" style="background:${STYLE.invasive.bg};color:${STYLE.invasive.fg}">${listed}</span>` : ''}
           <span class="soil-tag ${r.ok ? 'ready' : 'needs'}">${r.ok ? `${r.sc} sample${r.sc === 1 ? '' : 's'}` : 'Needs soil data'}</span></div>
         <h3>${esc(r.c || r.n)}</h3>
         ${r.c ? `<div class="sci">${esc(r.n)}</div>` : ''}
@@ -111,7 +119,7 @@ const states = [...STATES].sort((a, b) => a.name.localeCompare(b.name));
     const term = q.value.trim().toLowerCase();
     const st = state.value;
     matches = rows.filter((r) => {
-      if (term && !(`${r.c || ''} ${r.a || ''} ${r.n}`.toLowerCase().includes(term))) return false;
+      if (term && !(`${r.c || ''} ${r.a || ''} ${r.n} ${r.y || ''}`.toLowerCase().includes(term))) return false;
       if (type.value && r.t !== type.value) return false;
       if (soil.checked && !r.ok) return false;
       if (st) {
@@ -145,10 +153,17 @@ const states = [...STATES].sort((a, b) => a.name.localeCompare(b.name));
     more.hidden = shown >= matches.length;
   }
 
+  // A failed download says so in the count line; the next change tries again.
   async function load() {
     if (rows) return;
-    const res = await fetch('/species-index.json');
-    rows = await res.json();
+    try {
+      const res = await fetch('/species-index.json');
+      if (!res.ok) throw new Error(String(res.status));
+      rows = await res.json();
+    } catch {
+      rows = null;
+      count.textContent = 'Could not load the species list. Check your connection and try again.';
+    }
   }
 
   function clear() {
@@ -171,7 +186,7 @@ const states = [...STATES].sort((a, b) => a.name.localeCompare(b.name));
   form.addEventListener('change', () => load().then(filter));
   $('clear').addEventListener('click', () => load().then(clear));
   $('clear2').addEventListener('click', () => load().then(clear));
-  more.addEventListener('click', () => (rows ? render() : load().then(() => { filter(); render(); })));
+  more.addEventListener('click', () => (rows ? render() : load().then(() => { if (!rows) return; filter(); render(); })));
   if (anyParam) load().then(filter);
 </script>
 

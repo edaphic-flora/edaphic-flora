@@ -86,3 +86,101 @@
   from = "/app"
   to = "/contribute/"
   status = 301
+
+# Second names for plants that now share one page (src/data/name-aliases.json;
+# npm test checks every merged name has a line here). Not forced, so a page
+# that does exist under the old name is still served.
+[[redirects]]
+  from = "/species/photinia-melanocarpa"
+  to = "/species/aronia-melanocarpa/"
+  status = 301
+
+[[redirects]]
+  from = "/species/photinia-pyrifolia"
+  to = "/species/aronia-arbutifolia/"
+  status = 301
+
+[[redirects]]
+  from = "/species/eupatoriadelphus-dubius"
+  to = "/species/eutrochium-dubium/"
+  status = 301
+
+[[redirects]]
+  from = "/species/eupatoriadelphus-fistulosus"
+  to = "/species/eutrochium-fistulosum/"
+  status = 301
+
+[[redirects]]
+  from = "/species/eupatoriadelphus-maculatus"
+  to = "/species/eutrochium-maculatum/"
+  status = 301
+
+[[redirects]]
+  from = "/species/eupatoriadelphus-purpureus"
+  to = "/species/eutrochium-purpureum/"
+  status = 301
+
+[[redirects]]
+  from = "/species/monarda-bradburyana"
+  to = "/species/monarda-bradburiana/"
+  status = 301
+
+[[redirects]]
+  from = "/species/deschampsia-caespitosa"
+  to = "/species/deschampsia-cespitosa/"
+  status = 301
+
+[[redirects]]
+  from = "/species/dodecatheon-meadia"
+  to = "/species/primula-meadia/"
+  status = 301
+
+[[redirects]]
+  from = "/species/micranthes-virginiensis"
+  to = "/species/saxifraga-virginiensis/"
+  status = 301
+
+[[redirects]]
+  from = "/species/parathelypteris-noveboracensis"
+  to = "/species/thelypteris-noveboracensis/"
+  status = 301
+
+[[redirects]]
+  from = "/species/geum-fragarioides"
+  to = "/species/waldsteinia-fragarioides/"
+  status = 301
+
+[[redirects]]
+  from = "/species/osmundastrum-cinnamomeum"
+  to = "/species/osmunda-cinnamomea/"
+  status = 301
+
+[[redirects]]
+  from = "/species/ficaria-verna"
+  to = "/species/ranunculus-ficaria/"
+  status = 301
+
+[[redirects]]
+  from = "/species/morella-pensylvanica"
+  to = "/species/myrica-pensylvanica/"
+  status = 301
+
+[[redirects]]
+  from = "/species/hexastylis-virginica"
+  to = "/species/asarum-virginicum/"
+  status = 301
+
+[[redirects]]
+  from = "/species/isotrema-macrophyllum"
+  to = "/species/aristolochia-macrophylla/"
+  status = 301
+
+[[redirects]]
+  from = "/species/isotrema-tomentosum"
+  to = "/species/aristolochia-tomentosa/"
+  status = 301
+
+[[redirects]]
+  from = "/species/capnoides-sempervirens"
+  to = "/species/corydalis-sempervirens/"
+  status = 301

@@ -133,8 +133,10 @@ p { margin: 0; }
   outline: none; min-width: 0;
 }
 .select { font-family: var(--f-head); font-weight: 500; font-size: 14px; padding: 14px 16px; cursor: pointer; }
-.input::placeholder { color: rgba(55, 61, 60, 0.45); }
+.input::placeholder { color: rgba(55, 61, 60, 0.72); }
 .input:focus, .select:focus { border-color: var(--sage); box-shadow: 0 0 0 3px rgba(122, 154, 134, 0.25); }
+/* keyboard focus keeps the same gold ring as links and buttons */
+.input:focus-visible, .select:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
 /* ---- species card grid ---- */
 .grid-cards {

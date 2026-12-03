@@ -1,5 +1,5 @@
 {
-  "_note": "Hand-written content layered on top of the database export. Edit freely. Keys are species slugs. 'featured' controls the home page cards (first four that exist in the data are shown). 'common_name' overrides the USDA common name for display. 'swatch' is the color shown when a species has no photo yet.",
+  "_note": "Hand-written content layered on top of the database export. Edit freely. Keys are species slugs. 'featured' controls the home page cards (first four that exist in the data are shown). 'common_name' overrides the USDA common name for display, and supplies one where USDA has none (the build log lists species still without one). 'swatch' is the color shown when a species has no photo yet.",
   "featured": [
     "schizachyrium-scoparium",
     "asclepias-tuberosa",
@@ -95,6 +95,156 @@
         "#8FA07A",
         "#73855E"
       ]
+    },
+    "abies-balsamea": {
+      "common_name": "Balsam Fir"
+    },
+    "acer-rubrum": {
+      "common_name": "Red Maple"
+    },
+    "allium-hollandicum": {
+      "common_name": "Persian Onion"
+    },
+    "athyrium-niponicum": {
+      "common_name": "Japanese Painted Fern"
+    },
+    "begonia-grandis": {
+      "common_name": "Hardy Begonia"
+    },
+    "carex-grayi": {
+      "common_name": "Gray's Sedge"
+    },
+    "chasmanthium-latifolium": {
+      "common_name": "Northern Sea Oats"
+    },
+    "coreopsis-verticillata": {
+      "common_name": "Threadleaf Coreopsis"
+    },
+    "epimedium-grandiflorum": {
+      "common_name": "Large-Flowered Barrenwort"
+    },
+    "helenium-autumnale": {
+      "common_name": "Common Sneezeweed"
+    },
+    "heliopsis-helianthoides": {
+      "common_name": "Smooth Oxeye"
+    },
+    "hosta-sieboldiana": {
+      "common_name": "Siebold's Plantain Lily"
+    },
+    "hosta-sieboldii": {
+      "common_name": "Small-Leaved Plantain Lily"
+    },
+    "liatris-scariosa": {
+      "common_name": "Northern Blazing Star"
+    },
+    "polygonatum-odoratum": {
+      "common_name": "Fragrant Solomon's Seal"
+    },
+    "primula-meadia": {
+      "common_name": "Eastern Shooting Star"
+    },
+    "rhododendron-indicum": {
+      "common_name": "Satsuki Azalea"
+    },
+    "rudbeckia-triloba": {
+      "common_name": "Brown-Eyed Susan"
+    },
+    "salvia-guaranitica": {
+      "common_name": "Anise-Scented Sage"
+    },
+    "scutellaria-lateriflora": {
+      "common_name": "Blue Skullcap"
+    },
+    "solidago-rugosa": {
+      "common_name": "Wrinkleleaf Goldenrod"
+    },
+    "tsuga-canadensis": {
+      "common_name": "Eastern Hemlock"
+    },
+    "typha-latifolia": {
+      "common_name": "Broadleaf Cattail"
+    },
+    "ulmus-americana": {
+      "common_name": "American Elm"
+    },
+    "uvularia-grandiflora": {
+      "common_name": "Largeflower Bellwort"
+    },
+    "uvularia-perfoliata": {
+      "common_name": "Perfoliate Bellwort"
+    },
+    "vaccinium-angustifolium": {
+      "common_name": "Lowbush Blueberry"
+    },
+    "vaccinium-vitis-idaea": {
+      "common_name": "Lingonberry"
+    },
+    "veratrum-viride": {
+      "common_name": "Green False Hellebore"
+    },
+    "verbena-hastata": {
+      "common_name": "Blue Vervain"
+    },
+    "verbena-stricta": {
+      "common_name": "Hoary Vervain"
+    },
+    "vernonia-noveboracensis": {
+      "common_name": "New York Ironweed"
+    },
+    "viburnum-acerifolium": {
+      "common_name": "Mapleleaf Viburnum"
+    },
+    "viburnum-cassinoides": {
+      "common_name": "Withe-Rod"
+    },
+    "viburnum-dentatum": {
+      "common_name": "Southern Arrowwood"
+    },
+    "viburnum-lantanoides": {
+      "common_name": "Hobblebush"
+    },
+    "viburnum-lentago": {
+      "common_name": "Nannyberry"
+    },
+    "viburnum-nudum": {
+      "common_name": "Possumhaw Viburnum"
+    },
+    "viburnum-opulus": {
+      "common_name": "European Cranberrybush"
+    },
+    "viburnum-prunifolium": {
+      "common_name": "Blackhaw"
+    },
+    "viola-brittoniana": {
+      "common_name": "Coast Violet"
+    },
+    "viola-labradorica": {
+      "common_name": "Labrador Violet"
+    },
+    "viola-pedata": {
+      "common_name": "Birdfoot Violet"
+    },
+    "viola-pubescens": {
+      "common_name": "Downy Yellow Violet"
+    },
+    "viola-rostrata": {
+      "common_name": "Longspur Violet"
+    },
+    "viola-sororia": {
+      "common_name": "Common Blue Violet"
+    },
+    "viola-striata": {
+      "common_name": "Striped Cream Violet"
+    },
+    "xanthorhiza-simplicissima": {
+      "common_name": "Yellowroot"
+    },
+    "zizia-aptera": {
+      "common_name": "Heartleaf Golden Alexanders"
+    },
+    "zizia-aurea": {
+      "common_name": "Golden Alexanders"
     }
   }
 }

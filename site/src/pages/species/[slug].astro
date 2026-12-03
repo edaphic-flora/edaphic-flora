@@ -5,7 +5,7 @@ import StateMap from '../../components/StateMap.astro';
 import WildlifeCard from '../../components/WildlifeCard.astro';
 import TraitsCard from '../../components/TraitsCard.astro';
 import SpeciesCard from '../../components/SpeciesCard.astro';
-import { species, related, countLabel, STATUS_STYLE, isSample } from '../../lib/data.js';
+import { species, related, countLabel, invasiveLabel, STATUS_STYLE, isSample } from '../../lib/data.js';
 import { CONTRIBUTE_URL, SITE_URL, SITE_NAME } from '../../config.js';
 import { photoSize } from '../../lib/photos.js';
 import { SOURCES, usdaProfile } from '../../lib/sources.js';
@@ -31,17 +31,14 @@ if (sp.usda?.native_status_na) {
 if (sp.nativeCodes.length) badges.push({ ...STATUS_STYLE.native, label: `Native in ${countLabel(sp.nativeCodes)}` });
 if (sp.introducedCodes.length && !sp.nativeCodes.length)
   badges.push({ ...STATUS_STYLE.introduced, label: `Introduced in ${countLabel(sp.introducedCodes)}` });
-if (sp.invasiveCodes.length) {
-  const shown = sp.invasiveCodes.slice(0, 3).join(', ');
-  const more = sp.invasiveCodes.length > 3 ? ` +${sp.invasiveCodes.length - 3}` : '';
-  badges.push({ ...STATUS_STYLE.invasive, label: `Invasive: ${shown}${more}` });
-}
+if (sp.invasiveCodes.length) badges.push({ ...STATUS_STYLE.invasive, label: invasiveLabel(sp.invasiveCodes) });
 if (sp.federalInvasive) badges.push({ ...STATUS_STYLE.invasive, label: 'Federal noxious weed' });
 
 // SEO
 const name = sp.common ? `${sp.common} (${sp.scientific_name})` : sp.scientific_name;
 const title = `${name}: soil pH, native range and wildlife value`;
-const nativeBit = sp.nativeCodes.length ? `native in ${countLabel(sp.nativeCodes)} (BONAP)` : sp.introducedCodes.length ? `introduced in ${countLabel(sp.introducedCodes)}` : null;
+const viaBonap = sp.state_source === 'BONAP' || sp.state_source === 'mixed';
+const nativeBit = sp.nativeCodes.length ? `native in ${countLabel(sp.nativeCodes)}${viaBonap ? ' (BONAP)' : ''}` : sp.introducedCodes.length ? `introduced in ${countLabel(sp.introducedCodes)}` : null;
 const description = sp.soilReady
   ? `Soil pH, organic matter and texture from ${sp.sampleCount} community soil ${sp.sampleCount === 1 ? 'sample' : 'samples'} for ${name}, plus native status by US state${nativeBit ? `, ${nativeBit}` : ''}, and wildlife value.`
   : `Native status by US state${nativeBit ? ` (${nativeBit})` : ''}, USDA traits and wildlife value for ${name}, with community soil data as it comes in.`;
@@ -96,6 +93,9 @@ const jsonLd = [
       <h1>{sp.displayName}</h1>
       {sp.common && <div class="sci sci-big">{sp.scientific_name}</div>}
       {aka && <div class="aka">Also called {aka}</div>}
+      {sp.synonyms?.length > 0 && (
+        <div class="aka">Also listed as {sp.synonyms.map((s, i) => <>{i > 0 && ', '}<em class="sci">{s}</em></>)}</div>
+      )}
       <p class="blurb">{sp.blurb || sp.summary}</p>
       {badges.length > 0 && (
         <div class="badges">

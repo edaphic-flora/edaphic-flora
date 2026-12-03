@@ -1,0 +1,29 @@
+{
+  "_note": "Plant names that differ between sources. Names are lowercase genus + epithet (the species key). 'merge' lists another name for the same plant: the name on the left gets no page of its own, its records (traits, state status, listings, wildlife, photo, soil) fill in the page on the right, and the page says 'Also listed as'. Every name on the left needs a redirect in netlify.toml (npm test checks). 'states_from' borrows only state records, for a page whose plant BONAP files under a different or narrower name; the page says so. Add a pair only after checking that the name on the right or in the list really has state records.",
+  "merge": {
+    "photinia melanocarpa": "aronia melanocarpa",
+    "photinia pyrifolia": "aronia arbutifolia",
+    "eupatoriadelphus dubius": "eutrochium dubium",
+    "eupatoriadelphus fistulosus": "eutrochium fistulosum",
+    "eupatoriadelphus maculatus": "eutrochium maculatum",
+    "eupatoriadelphus purpureus": "eutrochium purpureum",
+    "monarda bradburyana": "monarda bradburiana",
+    "deschampsia caespitosa": "deschampsia cespitosa",
+    "dodecatheon meadia": "primula meadia",
+    "micranthes virginiensis": "saxifraga virginiensis",
+    "parathelypteris noveboracensis": "thelypteris noveboracensis",
+    "geum fragarioides": "waldsteinia fragarioides",
+    "osmundastrum cinnamomeum": "osmunda cinnamomea",
+    "ficaria verna": "ranunculus ficaria",
+    "morella pensylvanica": "myrica pensylvanica",
+    "hexastylis virginica": "asarum virginicum",
+    "isotrema macrophyllum": "aristolochia macrophylla",
+    "isotrema tomentosum": "aristolochia tomentosa",
+    "capnoides sempervirens": "corydalis sempervirens"
+  },
+  "states_from": {
+    "cornus sericea": ["cornus alba"],
+    "osmunda regalis": ["osmunda spectabilis"],
+    "athyrium filix-femina": ["athyrium angustum", "athyrium asplenioides", "athyrium cyclosorum"]
+  }
+}

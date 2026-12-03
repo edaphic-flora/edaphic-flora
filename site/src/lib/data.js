@@ -47,14 +47,27 @@ function countLabel(codes) {
   return hasDC ? (n ? `${states} and DC` : 'DC') : states;
 }
 
+// "Listed invasive in Oklahoma", "... in Maine and Connecticut", "... in 14 states"
+export function invasiveLabel(codes) {
+  if (codes.length > 3) return `Listed invasive in ${countLabel(codes)}`;
+  const names = codes.map((c) => STATE_NAME[c] || c);
+  const list = names.length === 3 ? `${names[0]}, ${names[1]} and ${names[2]}` : names.join(' and ');
+  return `Listed invasive in ${list}`;
+}
+
+// "A perennial forb", "An annual forb"
+export function withArticle(phrase) {
+  return `${/^[aeiou]/i.test(phrase) ? 'An' : 'A'} ${phrase}`;
+}
+
 function describe(sp) {
   const bits = [];
   const habit = sp.type === 'Other' ? 'plant' : sp.type.split(' / ')[0].toLowerCase();
   const dur = sp.usda?.duration ? sp.usda.duration.split(',')[0].trim().toLowerCase() : null;
-  const lead = [dur, habit].filter(Boolean).join(' ');
-  if (sp.nativeCodes.length) bits.push(`A ${lead} native to ${countLabel(sp.nativeCodes)} in the US.`);
-  else if (sp.introducedCodes.length) bits.push(`A ${lead} introduced to ${countLabel(sp.introducedCodes)} in the US.`);
-  else bits.push(`A ${lead} in the ${sp.genus} genus.`);
+  const lead = withArticle([dur, habit].filter(Boolean).join(' '));
+  if (sp.nativeCodes.length) bits.push(`${lead} native to ${countLabel(sp.nativeCodes)} in the US.`);
+  else if (sp.introducedCodes.length) bits.push(`${lead} introduced to ${countLabel(sp.introducedCodes)} in the US.`);
+  else bits.push(`${lead} in the ${sp.genus} genus.`);
   if (sp.invasiveCodes.length) bits.push(`Listed as invasive or noxious in ${countLabel(sp.invasiveCodes)}.`);
   const n = sp.soil?.sample_count || 0;
   if (n) bits.push(`${n} community soil ${n === 1 ? 'sample' : 'samples'} so far.`);
@@ -70,8 +83,23 @@ function enrich(r) {
   const federalInvasive = (r.invasive || []).some((i) => i.state === 'US');
   const type = plantType(r.usda?.growth_habit);
   const common = c.common_name || titleCaseCommon(r.common_name);
-  const kind =
-    invasiveCodes.length || federalInvasive ? 'invasive' : nativeCodes.length ? 'native' : introducedCodes.length ? 'introduced' : null;
+  // A plant native somewhere in the US stays "native" even when a state lists
+  // it (eastern redcedar in Oklahoma); the listing shows as a second marker.
+  const kind = federalInvasive
+    ? 'invasive'
+    : nativeCodes.length
+      ? 'native'
+      : invasiveCodes.length
+        ? 'invasive'
+        : introducedCodes.length
+          ? 'introduced'
+          : null;
+  const listedNote = kind === 'native' && invasiveCodes.length ? `Invasive in ${countLabel(invasiveCodes)}` : null;
+  const statesFoot = nativeCodes.length
+    ? `Native in ${countLabel(nativeCodes)}`
+    : introducedCodes.length
+      ? `Introduced in ${countLabel(introducedCodes)}`
+      : 'No state records';
   // Any public soil data at all (every sample counts; ranges come later)
   const soilReady = !!r.soil?.meets_threshold && (r.soil?.sample_count || 0) > 0;
   const swatch = c.swatch || SWATCHES[hash(r.slug) % SWATCHES.length];
@@ -81,6 +109,8 @@ function enrich(r) {
     displayName: common || r.scientific_name,
     type,
     kind,
+    listedNote,
+    statesFoot,
     nativeCodes,
     introducedCodes,
     invasiveCodes,

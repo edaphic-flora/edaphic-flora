@@ -88,9 +88,9 @@ export async function refreshUser() {
 export async function api(path, { method = 'GET', body } = {}) {
   const u = getA().currentUser;
   if (!u) return { ok: false, status: 401, data: { error: 'Please sign in.' } };
-  const token = await u.getIdToken();
   let res;
   try {
+    const token = await u.getIdToken();
     res = await fetch(path, {
       method,
       headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -108,9 +108,9 @@ export async function api(path, { method = 'GET', body } = {}) {
 export async function apiDownload(path, fallbackName = 'download.csv') {
   const u = getA().currentUser;
   if (!u) return { ok: false, status: 401, data: { error: 'Please sign in.' } };
-  const token = await u.getIdToken();
   let res;
   try {
+    const token = await u.getIdToken();
     res = await fetch(path, { headers: { Authorization: `Bearer ${token}` } });
   } catch {
     return { ok: false, status: 0, data: { error: 'Could not reach the server. Check your connection and try again.' } };

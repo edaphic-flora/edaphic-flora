@@ -467,6 +467,8 @@ const unitLabel = (f) => (f.unit ? ` (${f.unit})` : '');
     timer = setTimeout(() => search(term), 200);
   });
   q.addEventListener('keydown', (e) => {
+    // Enter here picks a plant; it must never send the whole soil test
+    if (e.key === 'Enter') e.preventDefault();
     if (list.hidden) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -474,7 +476,6 @@ const unitLabel = (f) => (f.unit ? ` (${f.unit})` : '');
       active = (active + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length;
       renderList();
     } else if (e.key === 'Enter') {
-      e.preventDefault();
       pick(active);
     } else if (e.key === 'Escape') {
       closeList();

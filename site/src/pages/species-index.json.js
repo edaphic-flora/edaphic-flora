@@ -7,6 +7,7 @@ export function GET() {
     c: s.common || null,
     a: s.common_name && s.common_name.toLowerCase() !== (s.common || '').toLowerCase() ? s.common_name : undefined,
     n: s.scientific_name,
+    y: s.synonyms?.length ? s.synonyms.join(' ') : undefined,
     t: s.type,
     k: s.kind,
     nat: s.nativeCodes.join(' '),
