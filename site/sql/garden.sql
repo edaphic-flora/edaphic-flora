@@ -198,8 +198,13 @@ $$;
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION site_api.my_garden(p_user_id TEXT)
 RETURNS JSONB
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
+  -- The page calls this once per visit. It is the heaviest query on the site
+  -- and Netlify has no rate-limit rule to spare for it, so each person gets a
+  -- daily allowance, counted in site_api_calls (contribute.sql).
+  c_per_day CONSTANT INT := 200;
+  v_calls    INT;
   v_species  TEXT[];
   v_state    TEXT;
   v_city     TEXT;
@@ -208,6 +213,17 @@ DECLARE
 BEGIN
   IF p_user_id IS NULL OR NOT EXISTS (SELECT 1 FROM site_users WHERE user_id = p_user_id) THEN
     RETURN jsonb_build_object('status', 'unknown_user');
+  END IF;
+
+  INSERT INTO site_api_calls AS a (user_id, endpoint, day, calls)
+  VALUES (p_user_id, 'garden', CURRENT_DATE, 1)
+  ON CONFLICT (user_id, endpoint, day) DO UPDATE SET calls = a.calls + 1
+  RETURNING a.calls INTO v_calls;
+  IF v_calls > c_per_day THEN
+    RETURN jsonb_build_object('status', 'rate_limited', 'limit', c_per_day);
+  END IF;
+  IF v_calls = 1 THEN
+    DELETE FROM site_api_calls WHERE day < CURRENT_DATE - 7;
   END IF;
 
   SELECT array_agg(DISTINCT btrim(s.species) ORDER BY btrim(s.species)) INTO v_species

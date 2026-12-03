@@ -6,8 +6,16 @@
 // as in the Shiny app. The database checks the email again against its own
 // list (site_admins in sql/admin.sql), so this list alone is not enough.
 
+import { getStore } from '@netlify/blobs';
 import { verifyFirebaseToken, AuthError } from './auth.mjs';
 import { withClient, json } from './db.mjs';
+
+// The weekly backup files (lib/backup.mjs imports this module, so the store
+// name and file pattern are repeated here)
+const BACKUP_STORE = 'backups';
+const BACKUP_KEY_RE = /^backup-(\d{4}-\d{2}-\d{2})\.json$/;
+// How long the Netlify build hook gets to answer
+const HOOK_TIMEOUT_MS = 10_000;
 
 export function adminEmails(value) {
   return new Set(
@@ -91,12 +99,14 @@ const num = (v) => (v == null ? null : Number(v));
  * @param {(url: string, fn: Function) => Promise<any>} [deps.connect]
  * @param {Record<string, string|undefined>} [deps.env]
  * @param {typeof fetch} [deps.fetchImpl] used only to call the Netlify build hook
+ * @param {() => {list: Function}} [deps.backups] the Netlify Blobs store holding the weekly backups
  */
 export function createAdminHandler({
   verify = (req) => verifyFirebaseToken(req, { projectId: process.env.PUBLIC_FIREBASE_PROJECT_ID }),
   connect = withClient,
   env = process.env,
   fetchImpl = globalThis.fetch,
+  backups = () => getStore(BACKUP_STORE),
 } = {}) {
   return async (req) => {
     const origin = req.headers.get('origin');
@@ -137,7 +147,7 @@ export function createAdminHandler({
 
     try {
       return await connect(env.SITE_ADMIN_DATABASE_URL, (c) =>
-        run(c, route.name, [who.uid, who.email], args, who, { hook: env.NETLIFY_BUILD_HOOK, fetchImpl })
+        run(c, route.name, [who.uid, who.email], args, who, { hook: env.NETLIFY_BUILD_HOOK, fetchImpl, backups })
       );
     } catch (e) {
       if (e.code === '42501' && /not a site admin/.test(e.message || '')) {
@@ -201,33 +211,59 @@ async function readArgs(req, route, qs) {
   return { user, reason, flagSamples: body.flag_samples === true }; // disable
 }
 
-async function run(c, name, admin, a, who, { hook, fetchImpl } = {}) {
+// The date of the newest weekly backup file in the store: "2026-11-30", null
+// when there is none, undefined when the store could not be read.
+async function newestBackupFile(backups) {
+  try {
+    const { blobs } = await backups().list();
+    const dates = blobs.map((b) => BACKUP_KEY_RE.exec(b.key)?.[1]).filter(Boolean).sort();
+    return dates.length ? dates[dates.length - 1] : null;
+  } catch (e) {
+    console.error('backup store not readable:', String(e?.message || '').slice(0, 120));
+    return undefined;
+  }
+}
+
+async function run(c, name, admin, a, who, { hook, fetchImpl, backups } = {}) {
   const one = async (sql, params) => (await c.query(sql, [...admin, ...params])).rows[0].r;
 
   switch (name) {
-    case 'new_since':
-      return json(await one('SELECT admin_api.new_since($1, $2, $3) AS r', [a.after]));
+    case 'new_since': {
+      const r = await one('SELECT admin_api.new_since($1, $2, $3) AS r', [a.after]);
+      // last_backup (from the audit log) says an export ran; this says a file was saved
+      return json({ ...r, last_backup_file: await newestBackupFile(backups) });
+    }
 
     case 'rebuild': {
-      // The database checks the admin, enforces the limits and logs the request
-      const r = await one('SELECT admin_api.request_rebuild($1, $2) AS r', []);
-      if (r.status === 'too_soon') {
-        return json({ error: `The site was rebuilt less than an hour ago. Try again in ${r.minutes} minutes.`, code: 'too_soon' }, 429);
-      }
-      if (r.status === 'monthly_limit') {
-        return json({ error: `That is ${r.limit} rebuilds in 30 days, the limit that keeps the site inside its Netlify credits.`, code: 'monthly_limit' }, 429);
-      }
-      let res;
+      // The database checks the admin, enforces the limits and logs the
+      // request. All in one transaction, kept only if Netlify accepts the
+      // build: a failed call does not use up one of the month's rebuilds.
+      await c.query('BEGIN');
       try {
-        res = await fetchImpl(hook, { method: 'POST', body: '{}' });
-      } catch {
-        res = null;
+        const r = await one('SELECT admin_api.request_rebuild($1, $2) AS r', []);
+        if (r.status === 'too_soon' || r.status === 'monthly_limit') {
+          await c.query('ROLLBACK');
+          return r.status === 'too_soon'
+            ? json({ error: `The site was rebuilt less than an hour ago. Try again in ${r.minutes} minutes.`, code: 'too_soon' }, 429)
+            : json({ error: `That is ${r.limit} rebuilds in 30 days, the limit that keeps the site inside its Netlify credits.`, code: 'monthly_limit' }, 429);
+        }
+        let res;
+        try {
+          res = await fetchImpl(hook, { method: 'POST', body: '{}', signal: AbortSignal.timeout(HOOK_TIMEOUT_MS) });
+        } catch {
+          res = null;
+        }
+        if (!res || !res.ok) {
+          await c.query('ROLLBACK');
+          console.error('build hook failed:', res ? res.status : 'no response');
+          return json({ error: 'Netlify did not accept the rebuild request, so it was not counted. Check the build hook.' }, 502);
+        }
+        await c.query('COMMIT');
+        return json({ left: r.left });
+      } catch (e) {
+        await c.query('ROLLBACK').catch(() => {});
+        throw e;
       }
-      if (!res || !res.ok) {
-        console.error('build hook failed:', res ? res.status : 'no response');
-        return json({ error: 'Netlify did not accept the rebuild request. Check the build hook.' }, 502);
-      }
-      return json({ left: r.left });
     }
 
     case 'backup': {

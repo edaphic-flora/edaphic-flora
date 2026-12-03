@@ -48,4 +48,7 @@ const year = new Date().getFullYear();
   .col a:hover { color: var(--limestone); text-decoration: underline; }
   .base { border-top: 1px solid rgba(247, 244, 232, 0.08); }
   .base .wrap { padding-top: 18px; padding-bottom: 18px; font-size: 14px; color: rgba(247, 244, 232, 0.55); line-height: 1.7; }
+  /* Netlify's free plan adds a fixed "Powered by Netlify" badge (an iframe,
+     197 by 64 px, bottom right). Leave room so it never sits on this line. */
+  :global(html:has(#nl-badge-frame)) .base .wrap { padding-bottom: 82px; }
 </style>

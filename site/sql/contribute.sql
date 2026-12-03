@@ -80,6 +80,18 @@ CREATE TABLE IF NOT EXISTS site_users (
 );
 CREATE INDEX IF NOT EXISTS idx_site_users_user_id ON site_users (user_id);
 
+-- How many times a person has called a costly endpoint today (My Garden, see
+-- garden.sql). Counts only; rows older than a week are dropped as it goes and
+-- a person's rows go when they delete their account.
+CREATE TABLE IF NOT EXISTS site_api_calls (
+  user_id  TEXT NOT NULL,
+  endpoint TEXT NOT NULL,
+  day      DATE NOT NULL DEFAULT CURRENT_DATE,
+  calls    INT  NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, endpoint, day)
+);
+REVOKE ALL ON site_api_calls FROM PUBLIC;
+
 -- -----------------------------------------------------------------------------
 -- Public lookups for the contribute form (reference data only)
 -- -----------------------------------------------------------------------------
@@ -382,8 +394,10 @@ END $$;
 -- sign-in link and (for people who used the earlier app) the stored email.
 -- The Netlify function passes the id and Firebase uid from the verified
 -- sign-in. What stays: audit log rows, which hold the contributor id but no
--- email, and report-reading log rows with the id removed (so the daily limits
--- can't be reset by deleting an account). A disabled account is refused, so
+-- email, and report-reading log rows with the id removed. Those rows still
+-- count toward the overall daily limit, and toward the limit of any account
+-- made the same day (see claim_extraction), so deleting an account and signing
+-- up again does not reset the limits. A disabled account is refused, so
 -- deleting and signing up again is not a way around being disabled.
 CREATE OR REPLACE FUNCTION site_api.delete_my_account(p_user_id TEXT, p_firebase_uid TEXT)
 RETURNS JSONB
@@ -403,6 +417,7 @@ BEGIN
   WITH d AS (DELETE FROM soil_samples WHERE created_by = p_user_id RETURNING id)
   SELECT count(*) INTO v_samples FROM d;
   DELETE FROM user_preferences WHERE user_id = p_user_id;
+  DELETE FROM site_api_calls WHERE user_id = p_user_id;
   UPDATE pdf_extractions SET user_id = 'deleted account', filename = '' WHERE user_id = p_user_id;
   DELETE FROM legacy_users WHERE polished_uid = p_user_id;
   DELETE FROM site_users WHERE user_id = p_user_id;
@@ -465,7 +480,26 @@ END $$;
 -- Soil report extraction (Anthropic API), same limits as the Shiny app:
 -- 3 per person and 20 overall per calendar day. A slot is claimed before the
 -- API call and released if the call fails, so failures don't count.
+--
+-- An account made today also carries what accounts deleted today used, so
+-- deleting an account and signing up again does not hand out three more. No
+-- identity is kept for a deleted account, so this cannot tell people apart:
+-- someone new who signs up on a day another person deleted their account
+-- shares that day's count with them. Deletions are rare, and the next day the
+-- new account has its own three.
 -- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION site_api._extractions_today(p_user_id TEXT)
+RETURNS INT
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT count(*)::int
+    FROM pdf_extractions e
+   WHERE e.extracted_at >= CURRENT_DATE
+     AND (e.user_id = p_user_id
+          OR (e.user_id = 'deleted account'
+              AND EXISTS (SELECT 1 FROM site_users su
+                           WHERE su.user_id = p_user_id AND su.created_at >= CURRENT_DATE)))
+$$;
+
 CREATE OR REPLACE FUNCTION site_api.claim_extraction(p_user_id TEXT, p_filename TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -483,7 +517,7 @@ BEGIN
     RETURN jsonb_build_object('status', 'disabled');
   END IF;
   PERFORM pg_advisory_xact_lock(hashtext('site_api.extract:all'));
-  SELECT count(*) INTO v_user FROM pdf_extractions WHERE user_id = p_user_id AND extracted_at >= CURRENT_DATE;
+  v_user := site_api._extractions_today(p_user_id);
   IF v_user >= c_per_user THEN
     RETURN jsonb_build_object('status', 'user_limit', 'limit', c_per_user);
   END IF;
@@ -513,8 +547,7 @@ $$;
 CREATE OR REPLACE FUNCTION site_api.extractions_left(p_user_id TEXT)
 RETURNS INT
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  SELECT greatest(0, 3 - (SELECT count(*)::int FROM pdf_extractions
-                           WHERE user_id = p_user_id AND extracted_at >= CURRENT_DATE))
+  SELECT greatest(0, 3 - site_api._extractions_today(p_user_id))
 $$;
 
 -- Functions are executable by PUBLIC by default; only site_writer may call these.

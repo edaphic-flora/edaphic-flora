@@ -296,7 +296,8 @@ const stateOptions = [...STATES].sort((a, b) => a.name.localeCompare(b.name));
     say('');
     // Firebase refuses to delete a sign-in that is not recent. Check before
     // anything is deleted, so the data and the sign-in go together.
-    if (!(await signedInRecently())) {
+    // (four minutes here, five on the server: a minute to type DELETE)
+    if (!(await signedInRecently(240))) {
       return say('For your safety, sign out and sign in again, then delete your account within a few minutes.', 'error');
     }
     $('del-start').hidden = true;

@@ -173,6 +173,16 @@ tryCatch({
     check("a state with little occurrence data is not filtered", g3h$state == "HI" && !isTRUE(g3h$state_filtered))
   }
 
+  # ---- daily allowance (u2 has opened the garden once, above)
+  check("writer cannot read the call counts", denied("SELECT count(*) FROM site_api_calls"))
+  x("RESET ROLE")
+  check("each visit is counted", q("SELECT calls FROM site_api_calls WHERE user_id = $1 AND endpoint = 'garden' AND day = CURRENT_DATE", u2)$calls == 1)
+  x(sprintf("UPDATE site_api_calls SET calls = 200 WHERE user_id = '%s' AND endpoint = 'garden'", u2))
+  x("SET ROLE tmp_garden_writer_test")
+  over <- garden(u2)
+  check("past the daily allowance: rate_limited, and no garden data", over$status == "rate_limited" && is.null(over$plants))
+  check("other people are not affected", garden(u1)$status == "ok")
+
   x("RESET ROLE")
   check("site_reader cannot call my_garden", !q("SELECT has_function_privilege('site_reader', 'site_api.my_garden(text)', 'EXECUTE') AS ok")$ok)
   check("PUBLIC cannot call the helpers", !q("SELECT has_schema_privilege('public', 'garden_private', 'USAGE') AS ok")$ok)

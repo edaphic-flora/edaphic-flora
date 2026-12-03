@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SignJWT, exportJWK, generateKeyPair, createLocalJWKSet } from 'jose';
-import { verifyFirebaseToken, AuthError } from '../netlify/lib/auth.mjs';
+import { verifyFirebaseToken, AuthError, signedInRecently, RECENT_SIGNIN_SECONDS } from '../netlify/lib/auth.mjs';
 
 const PID = 'test-project';
 const NOW = 1_800_000_000;
@@ -29,7 +29,7 @@ async function rejects(t, status, code) {
 }
 
 test('a valid Google or password token passes', async () => {
-  assert.deepEqual(await verify(`Bearer ${await token()}`), { uid: 'firebase-uid-123', email: 'person@example.com', provider: 'google.com' });
+  assert.deepEqual(await verify(`Bearer ${await token()}`), { uid: 'firebase-uid-123', email: 'person@example.com', provider: 'google.com', authTime: NOW - 60 });
   const pw = await verify(`Bearer ${await token({ firebase: { sign_in_provider: 'password' } })}`);
   assert.equal(pw.provider, 'password');
 });
@@ -69,4 +69,32 @@ test('unverified email, anonymous or phone sign-in, bad subject, future auth_tim
 
 test('refuses to run without a project id', async () => {
   await assert.rejects(verifyFirebaseToken(req(`Bearer ${await token()}`), { keys }), (e) => e.status === 500);
+});
+
+test('a failed key download is "try again", not "sign in again"', async () => {
+  const t = `Bearer ${await token()}`;
+  const failing = (e) => verifyFirebaseToken(req(t), { projectId: PID, now: NOW, keys: async () => { throw e; } });
+  for (const e of [
+    Object.assign(new Error('timeout'), { code: 'ERR_JWKS_TIMEOUT' }),
+    Object.assign(new Error('bad key list'), { code: 'ERR_JWKS_INVALID' }),
+    Object.assign(new Error('Expected 200 OK from the JSON Web Key Set HTTP response'), { code: 'ERR_JOSE_GENERIC' }),
+    new TypeError('fetch failed'),
+  ]) {
+    await assert.rejects(failing(e), (err) => err instanceof AuthError && err.status === 503 && err.code === 'auth_unavailable');
+  }
+  // a token signed by a key Google does not list is still a bad token
+  await assert.rejects(
+    failing(Object.assign(new Error('no key'), { code: 'ERR_JWKS_NO_MATCHING_KEY' })),
+    (err) => err instanceof AuthError && err.status === 401 && err.code === 'invalid_token'
+  );
+});
+
+test('account deletion needs a sign-in from the last five minutes', () => {
+  assert.equal(RECENT_SIGNIN_SECONDS, 300);
+  assert.equal(signedInRecently({ authTime: NOW - 60 }, NOW), true);
+  assert.equal(signedInRecently({ authTime: NOW - 300 }, NOW), true);
+  assert.equal(signedInRecently({ authTime: NOW - 301 }, NOW), false);
+  assert.equal(signedInRecently({ authTime: NOW - 86400 }, NOW), false);
+  assert.equal(signedInRecently({}, NOW), false);
+  assert.equal(signedInRecently(null, NOW), false);
 });

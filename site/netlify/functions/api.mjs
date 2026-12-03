@@ -11,7 +11,7 @@
 // database login (SITE_WRITER_DATABASE_URL) can only call the site_api
 // functions in site/sql/contribute.sql, never touch tables directly.
 
-import { verifyFirebaseToken, AuthError } from '../lib/auth.mjs';
+import { verifyFirebaseToken, AuthError, signedInRecently } from '../lib/auth.mjs';
 import { validateSubmission } from '../lib/validate.mjs';
 import { withClient, json } from '../lib/db.mjs';
 
@@ -44,6 +44,15 @@ export default async (req) => {
     if (e instanceof AuthError) return json({ error: e.message, code: e.code }, e.status);
     console.error('auth failed:', e.message);
     return json({ error: 'Sign-in could not be checked. Please try again.' }, 503);
+  }
+
+  // Deleting an account needs a fresh sign-in. The page checks this too, but
+  // only the check here counts.
+  if (route === 'delete_account' && !signedInRecently(who)) {
+    return json({
+      code: 'signin_not_recent',
+      error: 'For your safety, sign out and sign in again, then delete your account within a few minutes.',
+    }, 403);
   }
 
   // Read and check the body before opening a database connection

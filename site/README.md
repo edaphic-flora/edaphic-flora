@@ -108,7 +108,10 @@ only on these two pages, which get a strict content security policy (`netlify.to
 Reading a lab report: `netlify/functions/extract.mjs` (`POST /api/extract`) sends the PDF or photo to Claude
 (`claude-opus-5-5` at low effort, structured JSON output, server-side refusal fallback) and returns values for the
 person to check; the file is never stored. Limits match the earlier app (3 per person and 20 overall per day,
-enforced in the database so failed calls don't count). Needs `ANTHROPIC_API_KEY` in Netlify. The account page also
+enforced in the database so failed calls don't count). An account made today also carries the reads of accounts
+deleted today, so deleting an account and signing up again does not give three more; the cost is that a new person
+who signs up on a day someone else deleted an account may get fewer than three that day. Needs `ANTHROPIC_API_KEY`
+in Netlify (set a monthly spend limit on that key's workspace in the Claude Console as a backstop). The account page also
 saves a home zip or state (`user_preferences`), which fills in the contribute form.
 
 ## Downloads (CSV)
@@ -158,10 +161,26 @@ did (`flag`, `unflag`, `bulk_flag`, `disable_user`, `enable_user`, with the admi
    database connection; everyone else gets a 403.
 2. The `site_admins` table, checked again by every `admin_api` function in `sql/admin.sql`.
 
-The function connects as `site_admin`, its own login that can only call `admin_api` functions (no table access, no
-emails or locations returned). It is kept apart from `site_writer` on purpose: every signed-in request uses the
-`site_writer` string, and Netlify's free plan shows every variable to builds, so that string leaking must never allow
-moderation. To add or remove an admin, change both lists.
+The function connects as `site_admin`, its own login that can only call `admin_api` functions (no table access). It
+is kept apart from `site_writer` on purpose: every signed-in request uses the `site_writer` string, and Netlify's free
+plan shows every variable to builds, so that string leaking must never allow moderation. To add or remove an admin,
+change both lists.
+
+`site_admin` is still a sensitive login. The database cannot check a Firebase sign-in (only the Netlify function
+does), so anyone holding `SITE_ADMIN_DATABASE_URL` who knows an admin's email can call `admin_api.backup_export`,
+which returns every contributed table with emails and sample locations, and can flag samples or disable accounts.
+Each call is written to `audit_log`. To keep the string from leaking:
+
+- In Netlify, mark `SITE_ADMIN_DATABASE_URL`, `SITE_WRITER_DATABASE_URL`, `DATABASE_URL`, `ANTHROPIC_API_KEY` and
+  `NETLIFY_BUILD_HOOK` as "Contains secret values". The value then can't be read back in the UI, CLI or API, and a
+  build fails if the value turns up in its output. The flag can't be removed later (delete and re-add the variable
+  to undo it). Don't mark `ADMIN_EMAILS` or the `PUBLIC_FIREBASE_*` values: an email or key that appears on a page
+  would then fail every build.
+- This repo is public, so check Project configuration > Build & deploy > Deploy Previews: the untrusted deploys
+  policy should be "Require approval" (the default) or "Build without sensitive variables", never "Build without
+  restrictions". A pull request from a fork can change what a build runs.
+- If a string may have leaked, change that role's password in Neon (`ALTER ROLE site_admin PASSWORD '...'`), update
+  the Netlify variable, and look for `backup` rows in the audit log that you didn't cause.
 
 **Setup** (once per Neon branch, dev first):
 
@@ -190,14 +209,26 @@ The "public site" box at the top of `/admin/`:
 - **Rebuild the site now.** Calls the Netlify build hook, so a flagged or deleted sample leaves the public pages in
   minutes, not at the next Monday refresh. Each rebuild is a production deploy (15 credits), so the database allows
   one an hour and eight in 30 days, and logs each as `site_rebuild`. Needs `NETLIFY_BUILD_HOOK` in Netlify: the
-  same build hook URL the weekly GitHub workflow uses. Without it the button says so and nothing is logged.
+  same build hook URL the weekly GitHub workflow uses. Without it the button says so and nothing is logged. A
+  rebuild is counted only when Netlify accepts the request: if the hook is refused or times out (10 seconds), the
+  page says so and the slot is not used.
 - **Backups.** `netlify/functions/backup.mjs` runs every Monday 09:17 UTC on the production site and saves one
   JSON file (samples, accounts, preferences, moderation lists, logs; no reference data) to the private Netlify
   Blobs store `backups`, keeping the newest eight. "Download a backup" on `/admin/` gives a fresh copy. Every
   backup is logged as `backup`. The file holds emails and locations: keep it private. To fetch a stored one:
   `npx netlify blobs:list backups`, then `npx netlify blobs:get backups backup-YYYY-MM-DD.json > backup.json`.
+  `/admin/` shows the date of the newest file actually in the store ("Newest saved weekly backup"), read from the
+  store itself and not from the audit log, with a warning when there is none or it is over 8 days old. A weekly run
+  that is skipped or fails ends with a 500, so it shows as failed in Netlify's function log.
+- **Fallback refresh.** `netlify/functions/refresh-fallback.mjs` runs every Wednesday 09:17 UTC. It reads
+  `/build.json` (the time of the last build) from the live site and calls the build hook only when that is 6 or
+  more days old, which means Monday's GitHub run did not rebuild the site. GitHub turns off scheduled workflows in
+  a public repo after 60 days without repository activity, and this keeps the weekly rebuild going if that
+  happens (photo lookups and the link check still need the GitHub workflow: re-enable it under Actions). In a
+  normal week it does nothing and costs nothing.
 
-Tests: `test/admin-site.test.mjs`, `test/backup.test.mjs`, and the same database test as above.
+Tests: `test/admin-site.test.mjs`, `test/backup.test.mjs`, `test/refresh.test.mjs`, and the same database test as
+above.
 
 ## My Garden (signed-in wildlife dashboard)
 
@@ -208,6 +239,9 @@ introduced and invasive for their home state, and up to 10 recommended plant gen
 
 - `netlify/functions/garden.mjs` (`GET /api/garden`) checks the Firebase token, then calls `site_api.my_garden`
   (`sql/garden.sql`) as `site_writer`. Its helpers live in a `garden_private` schema that `site_writer` can't use.
+- It is the heaviest query on the site and Netlify's two free rate-limit rules are in use elsewhere, so
+  `my_garden` counts each person's calls per day in `site_api_calls` (created in `contribute.sql`) and answers
+  `rate_limited` past 200; the endpoint turns that into a 429 with a plain message.
 - Same exposure as the app gave signed-in people: counts per group and family, family names, the person's own plant
   names and plant genera. Never wildlife species names, ids, interaction lists or sources (the wildlife tables are
   proprietary). The database test checks the output against every wildlife name and id for the state.
@@ -247,6 +281,8 @@ introduced and invasive for their home state, and up to 10 recommended plant gen
    for `main` and add its URL to GitHub as the `NETLIFY_BUILD_HOOK` secret. For photos, run
    `sql/species_photos.sql`, create the `photo_loader` role (bottom of that file) and add its connection string as
    the `PHOTOS_DATABASE_URL` secret. Every Monday the workflow finds photos for 2,500 more species, then rebuilds.
+   A missing secret skips its step and puts a warning on the run's summary page (the run still shows green, so
+   look at the summary now and then).
 7. Contributing: run `sql/contribute.sql` and `sql/export.sql`, then `Rscript scripts/load_site_reference.R` from the repo root (species
    list, zip codes, ecoregion grid, app accounts). Create the `site_writer` role (bottom of `contribute.sql`) and add
    `SITE_WRITER_DATABASE_URL` in Netlify (branch deploys can point at a Neon dev branch). Add

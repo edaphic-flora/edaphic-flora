@@ -136,6 +136,9 @@ tryCatch({
   cl <- jsonlite::fromJSON(q("SELECT site_api.claim_extraction('test-new-visitor', 'application/pdf')::text AS r")$r)
   check("new visitor: can read a report", cl$status == "ok" && cl$remaining == 2)
   x(sprintf("SELECT site_api.finish_extraction('test-new-visitor', %d, 1200)", cl$id))
+  x("RESET ROLE")
+  x("INSERT INTO site_api_calls (user_id, endpoint, calls) VALUES ('test-new-visitor', 'garden', 4)")
+  x("SET ROLE tmp_site_writer_test")
 
   check("delete account: someone else's sign-in cannot delete it",
         jsonlite::fromJSON(q("SELECT site_api.delete_my_account('test-new-visitor', 'test-fb-uid-2')::text AS r")$r)$status == "unknown_user")
@@ -150,11 +153,12 @@ tryCatch({
   left <- q("SELECT (SELECT count(*) FROM soil_samples WHERE created_by = 'test-new-visitor')::int AS samples,
                     (SELECT count(*) FROM site_users WHERE user_id = 'test-new-visitor')::int AS links,
                     (SELECT count(*) FROM user_preferences WHERE user_id = 'test-new-visitor')::int AS prefs,
+                    (SELECT count(*) FROM site_api_calls WHERE user_id = 'test-new-visitor')::int AS calls,
                     (SELECT count(*) FROM pdf_extractions WHERE user_id = 'test-new-visitor')::int AS reads,
                     (SELECT count(*) FROM pdf_extractions WHERE user_id = 'deleted account' AND extracted_at >= CURRENT_DATE)::int AS kept_reads,
                     (SELECT count(*) FROM audit_log WHERE user_id = 'test-new-visitor' AND action = 'delete_account')::int AS logged")
-  check("delete account: samples, sign-in link, home location gone; report log kept without the id; deletion logged",
-        left$samples == 0 && left$links == 0 && left$prefs == 0 && left$reads == 0 && left$kept_reads >= 1 && left$logged == 1)
+  check("delete account: samples, sign-in link, home location, call counts gone; report log kept without the id; deletion logged",
+        left$samples == 0 && left$links == 0 && left$prefs == 0 && left$calls == 0 && left$reads == 0 && left$kept_reads >= 1 && left$logged == 1)
   # An account from the earlier app (a made-up one: real accounts are not touched)
   x("INSERT INTO legacy_users (email_lower, polished_uid) VALUES ('legacy.delete@example.invalid', 'test-legacy-polished')")
   x("SET ROLE tmp_site_writer_test")
@@ -184,6 +188,16 @@ tryCatch({
   # ---- extraction limits (test-fb-uid-1 is disabled above, so use account 2's link)
   uid2 <- q("SELECT user_id FROM site_api.resolve_user('test-fb-uid-3', 'nobody3@example.invalid')")$user_id
   claim <- function() jsonlite::fromJSON(q("SELECT site_api.claim_extraction($1, 'report.pdf')::text AS r", uid2)$r)
+  # The new visitor above read one report and then deleted their account today
+  x("RESET ROLE")
+  kept <- q("SELECT count(*)::int AS n FROM pdf_extractions WHERE user_id = 'deleted account' AND extracted_at >= CURRENT_DATE")$n
+  x("SET ROLE tmp_site_writer_test")
+  check("an account made today carries what accounts deleted today used (no fresh three after delete and sign-up)",
+        kept >= 1 && q("SELECT site_api.extractions_left($1) AS n", uid2)$n == max(0, 3 - kept))
+  x("RESET ROLE")
+  x("UPDATE site_users SET created_at = now() - interval '2 days' WHERE firebase_uid = 'test-fb-uid-3'")
+  x("SET ROLE tmp_site_writer_test")
+  check("an account from an earlier day does not", q("SELECT site_api.extractions_left($1) AS n", uid2)$n == 3)
   c1 <- claim()
   check("first extraction claimed, 2 left", c1$status == "ok" && c1$remaining == 2)
   x(sprintf("SELECT site_api.release_extraction('%s', %d)", uid2, c1$id))

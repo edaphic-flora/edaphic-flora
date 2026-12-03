@@ -5,8 +5,9 @@
 //
 // Needs a Firebase ID token (Authorization: Bearer ...). Uses the same
 // site_writer login as api.mjs, which can only call site_api functions. No
-// Netlify rate-limit rule here: the free plan allows two, and lookup.mjs and
-// api.mjs use them.
+// Netlify rate-limit rule here (the free plan allows two, and lookup.mjs and
+// api.mjs use them), so the database function keeps a daily count per person
+// and answers "rate_limited" past it.
 
 import { verifyFirebaseToken, AuthError } from '../lib/auth.mjs';
 import { withClient, json } from '../lib/db.mjs';
@@ -31,6 +32,9 @@ export default async (req) => {
     return await withClient(process.env.SITE_WRITER_DATABASE_URL, async (c) => {
       const { rows: [u] } = await c.query('SELECT * FROM site_api.resolve_user($1, $2)', [who.uid, who.email]);
       const { rows: [r] } = await c.query('SELECT site_api.my_garden($1) AS g', [u.user_id]);
+      if (r.g?.status === 'rate_limited') {
+        return json({ code: 'rate_limited', error: 'You have opened My Garden a lot today. Please try again tomorrow.' }, 429);
+      }
       if (r.g?.status !== 'ok') return json({ error: 'Please sign out and sign in again.' }, 403);
       return json(r.g);
     });

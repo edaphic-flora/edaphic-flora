@@ -192,6 +192,22 @@ import Base from '../layouts/Base.astro';
 
   // ---- the public site: new samples since the last visit, rebuild, backup
   const SEEN_KEY = 'ef.admin.lastSeenSample';
+  // last_backup_file is the date of the newest file in the backup store (null:
+  // none; missing: the store could not be read, e.g. on a branch deploy).
+  // last_backup is the audit log entry, written for downloads from this page too.
+  const DAY = 86_400_000;
+  const backupStale = (d) =>
+    d.last_backup_file === null || (typeof d.last_backup_file === 'string' && Date.now() - Date.parse(d.last_backup_file) > 8 * DAY);
+  function backupLine(d) {
+    if (typeof d.last_backup_file === 'string') {
+      const day = new Date(`${d.last_backup_file}T12:00:00Z`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+      return backupStale(d)
+        ? `Newest saved weekly backup: ${day}. That is more than a week old, so check the backup function in Netlify.`
+        : `Newest saved weekly backup: ${day}.`;
+    }
+    if (d.last_backup_file === null) return 'No weekly backup file has been saved yet. Check the backup function in Netlify.';
+    return d.last_backup ? `Last backup export: ${when(d.last_backup)} (the saved files could not be checked here).` : 'No backup yet.';
+  }
   async function loadSite() {
     let seen = 0;
     try {
@@ -212,8 +228,9 @@ import Base from '../layouts/Base.astro';
     note.classList.toggle('has-new', seen > 0 && d.new > 0);
     $('site-times').textContent = [
       d.last_rebuild ? `Last rebuild from this page: ${when(d.last_rebuild)}.` : 'No rebuild from this page yet.',
-      d.last_backup ? `Last backup: ${when(d.last_backup)}.` : 'No backup yet.',
+      backupLine(d),
     ].join(' ');
+    $('site-times').classList.toggle('stale', backupStale(d));
     try {
       localStorage.setItem(SEEN_KEY, String(d.latest_id));
     } catch {
@@ -625,6 +642,7 @@ import Base from '../layouts/Base.astro';
   .site-box { margin-top: 22px; padding: 16px 18px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; max-width: 760px; }
   .site-box p { margin-top: 8px; }
   .site-box .has-new { color: var(--charcoal); font-weight: 600; }
+  .site-box .stale { color: var(--gold-deep); font-weight: 600; }
   .site-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
   .site-box :global(.ask) { display: grid; gap: 8px; max-width: 420px; margin-top: 12px; }
   .site-box :global(.ask p) { font-size: 15px; margin-top: 0; }

@@ -21,8 +21,16 @@
 --     site_admins, so ADMIN_EMAILS alone can't make anyone an admin, and
 --     neither can a mistake in the function.
 --   * Moderation only: flag, unflag, disable, re-enable. Nothing here deletes
---     or edits a sample or returns emails or locations, so every action can be
---     undone, and every change writes audit_log rows the way the app did.
+--     or edits a sample, so every action can be undone, and every change
+--     writes audit_log rows the way the app did.
+--   * site_admin has no table access, but it is NOT a harmless login:
+--     admin_api.backup_export returns every table of contributed data, emails
+--     and sample locations included, to anyone who holds this connection
+--     string and knows an email in site_admins (the database cannot check the
+--     Firebase sign-in; only the Netlify function does). Treat
+--     SITE_ADMIN_DATABASE_URL like the owner's password: mark it as a secret
+--     in Netlify and change the role's password if it may have leaked. Every
+--     backup_export call is logged as "backup" in audit_log.
 --   * Public pages (public_views.sql) already drop flagged samples and samples
 --     from disabled_users, so changes here show on the site at the next
 --     weekly rebuild. Contributors see "flagged for review" on /account/ at

@@ -12,9 +12,16 @@
 #      PHOTOS_DATABASE_URL = postgresql://photo_loader:<password>@<neon-host>/<db>?sslmode=require
 #   (GitHub > repo > Settings > Secrets and variables > Actions > New repository secret)
 #
-# Either step is skipped if its secret is missing. Each run is one production
+# Either step is skipped if its secret is missing, with a warning on the run's
+# summary page (the run still passes). Each run is one production
 # deploy (15 Netlify credits on the free plan). Run it by hand from the
 # Actions tab ("Run workflow"); you can set how many species to look up.
+#
+# GitHub switches off scheduled workflows in a public repository after 60 days
+# with no commits, and emails you first. If that happens the site still
+# refreshes: site/netlify/functions/refresh-fallback.mjs rebuilds it when no
+# build has happened for six days. Photos and the link check wait until you
+# turn the workflow back on (Actions tab, "Enable workflow").
 
 name: Weekly site refresh
 
@@ -61,7 +68,7 @@ jobs:
           PHOTO_LIMIT: ${{ inputs.photo_limit || '2500' }}
         run: |
           if [ -z "$PHOTOS_DATABASE_URL" ]; then
-            echo "PHOTOS_DATABASE_URL secret is not set yet; skipping photos."
+            echo "::warning title=Photo lookup skipped::The PHOTOS_DATABASE_URL secret is not set, so no new species photos were looked up. Setup is in the comment at the top of this workflow file."
             exit 0
           fi
           npm run fetch-photos
@@ -84,7 +91,7 @@ jobs:
         run: |
           HOOK="$(printf '%s' "$HOOK" | tr -d '[:space:]"'"'"'')"
           if [ -z "$HOOK" ]; then
-            echo "NETLIFY_BUILD_HOOK secret is not set yet; skipping rebuild."
+            echo "::warning title=Rebuild skipped::The NETLIFY_BUILD_HOOK secret is not set, so the site was not rebuilt."
             exit 0
           fi
           case "$HOOK" in
